@@ -79,6 +79,15 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
+Pour vérifier une pile démarrée, le script `scripts/smoke.mjs` crée des données de test, vérifie les réponses `401` et `409`, puis suit une commande jusqu’à sa livraison et à sa fenêtre Kafka. Il requiert Node.js 22+ et un jeton d’accès valide. Après connexion, récupérez le JWT de l’en-tête `Authorization` d’une requête `/api/` dans les outils réseau du navigateur, sans y inclure le préfixe `Bearer`. Ne partagez pas ce jeton.
+
+```sh
+read -rs ORDERS_TOKEN
+export ORDERS_TOKEN
+node scripts/smoke.mjs
+unset ORDERS_TOKEN
+```
+
 Pour arrêter les conteneurs tout en conservant leurs données : `docker compose down`. Les volumes d’Axon, MySQL, Kafka, Kafka Streams et Keycloak sont persistants. `docker compose down -v` supprime ces données ; réservez cette commande à une pile de démonstration jetable.
 
 Si un rôle reste indisponible, examinez `docker compose logs <service>` puis vérifiez son inscription dans Eureka. Sur une machine limitée, lancez d’abord `mysql axon-server kafka-init keycloak config-service discovery-service`, puis les rôles métier et l’interface, au lieu de tout démarrer simultanément.
