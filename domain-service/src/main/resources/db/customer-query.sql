@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS customers (
+    id CHAR(36) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    address VARCHAR(240) NOT NULL,
+    email VARCHAR(160) NOT NULL,
+    phone VARCHAR(32) NOT NULL
+);
