@@ -236,6 +236,9 @@ services:
       keycloak: { condition: service_healthy }
     ports:
       - '127.0.0.1:8088:80'
+    healthcheck:
+      <<: *http-health
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/']
 
 volumes:
   mysql-data:
