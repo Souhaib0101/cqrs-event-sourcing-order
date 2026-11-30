@@ -12,10 +12,10 @@ import org.springframework.context.annotation.Profile;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.ZoneOffset;
 import java.util.HashSet;
 
 import static net.montaki.orders.common.DomainRules.*;
+import static net.montaki.orders.order.commands.OrderCommands.validateDeliveryDate;
 import static org.axonframework.modelling.command.AggregateLifecycle.apply;
 
 @Aggregate
@@ -32,9 +32,7 @@ public class OrderAggregate {
 
     @CommandHandler
     public OrderAggregate(CreateOrderCommand command) {
-        require(command.orderedAt() != null && command.deliveryDate() != null
-                        && !command.deliveryDate().isBefore(command.orderedAt().atOffset(ZoneOffset.UTC).toLocalDate()),
-                "Delivery date cannot precede the order date (UTC)");
+        validateDeliveryDate(command.orderedAt(), command.deliveryDate());
         require(command.lines() != null && !command.lines().isEmpty() && command.lines().size() <= 20,
                 "An order must include between 1 and 20 lines");
         var seenProducts = new HashSet<String>();

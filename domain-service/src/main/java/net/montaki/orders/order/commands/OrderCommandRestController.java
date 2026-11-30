@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.HashSet;
 
 import static net.montaki.orders.common.DomainRules.*;
+import static net.montaki.orders.order.commands.OrderCommands.validateDeliveryDate;
 
 @RestController
 @Profile("order-command")
@@ -36,6 +37,8 @@ class OrderCommandRestController {
 
     @PostMapping
     ResponseEntity<Accepted> create(@Valid @RequestBody CreateOrderRequest request, @AuthenticationPrincipal Jwt user) {
+        var orderedAt = Instant.now();
+        validateDeliveryDate(orderedAt, request.deliveryDate());
         var customerId = id(request.customerId());
         references.get("http://customer-query/api/customers/{id}", customerId, user, CustomerView.class, "Customer");
 
@@ -52,7 +55,7 @@ class OrderCommandRestController {
         }).toList();
 
         var orderId = newId();
-        messages.send(new CreateOrderCommand(orderId, customerId, Instant.now(), request.deliveryDate(),
+        messages.send(new CreateOrderCommand(orderId, customerId, orderedAt, request.deliveryDate(),
                 request.deliveryAddress(), lines));
         return ReadResponses.accepted(PATH, orderId);
     }

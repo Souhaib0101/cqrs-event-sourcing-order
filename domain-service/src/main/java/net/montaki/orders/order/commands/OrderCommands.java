@@ -8,7 +8,10 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+
+import static net.montaki.orders.common.DomainRules.require;
 
 public final class OrderCommands {
     private OrderCommands() {
@@ -35,5 +38,11 @@ public final class OrderCommands {
     }
 
     public record ChangeOrderStatusCommand(@TargetAggregateIdentifier String id, OrderStatus status) {
+    }
+
+    static void validateDeliveryDate(Instant orderedAt, LocalDate deliveryDate) {
+        require(orderedAt != null && deliveryDate != null
+                        && !deliveryDate.isBefore(orderedAt.atOffset(ZoneOffset.UTC).toLocalDate()),
+                "Delivery date cannot precede the order date (UTC)");
     }
 }
