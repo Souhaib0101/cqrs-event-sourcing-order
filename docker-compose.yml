@@ -1,0 +1,233 @@
+name: cqrs-orders
+
+x-client-env: &client-env
+  CONFIG_IMPORT: configserver:http://config-service:8888
+  EUREKA_URL: http://discovery-service:8761/eureka/
+  OIDC_ISSUER: http://localhost:8280/realms/orders
+  OIDC_JWKS: http://keycloak:8080/realms/orders/protocol/openid-connect/certs
+  JAVA_TOOL_OPTIONS: -Xms40m -Xmx160m -XX:ActiveProcessorCount=2 -Duser.timezone=UTC
+
+x-http-health: &http-health
+  interval: 10s
+  timeout: 4s
+  start_period: 90s
+  retries: 10
+
+x-domain-env: &domain-env
+  <<: *client-env
+  MYSQL_HOST: mysql
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+  AXON_SERVERS: axon-server:8124
+  KAFKA_BOOTSTRAP: kafka:9092
+
+x-domain-depends: &domain-depends
+  config-service: { condition: service_healthy }
+  discovery-service: { condition: service_healthy }
+  mysql: { condition: service_healthy }
+  axon-server: { condition: service_healthy }
+
+x-domain: &domain
+  build:
+    context: .
+    args: { MODULE: domain-service }
+  image: cqrs-orders-domain:local
+  depends_on: *domain-depends
+  healthcheck:
+    <<: *http-health
+    test: [CMD, curl, -fsS, 'http://localhost:8080/actuator/health']
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: ['--innodb-buffer-pool-size=64M', '--max-connections=80']
+    environment:
+      MYSQL_DATABASE: mysql_bootstrap
+      MYSQL_USER: orders
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      <<: *http-health
+      test: [CMD-SHELL, 'MYSQL_PWD="$${MYSQL_PASSWORD}" mysql -h 127.0.0.1 -u orders --database=order-query -e "SELECT 1"']
+
+  axon-server:
+    image: axoniq/axonserver:2024.1.4
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: 'true'
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m -XX:ActiveProcessorCount=2
+    ports:
+      - '127.0.0.1:8024:8024'
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+    healthcheck:
+      <<: *http-health
+      test: [CMD, curl, -fsS, 'http://localhost:8024/actuator/health']
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: b3JkZXJzLWNxcnMta2Fma2E
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      <<: *http-health
+      test: [CMD, bash, -c, 'true >/dev/tcp/127.0.0.1/9092']
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      KAFKA_HEAP_OPTS: -Xmx96m
+    entrypoint: [/opt/kafka/bin/kafka-topics.sh]
+    command: ['--bootstrap-server', 'kafka:9092', '--create', '--if-not-exists', '--topic', 'orders.created.v1', '--partitions', '1', '--replication-factor', '1']
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: [start-dev, --import-realm]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://localhost:8280
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      KC_HEALTH_ENABLED: 'true'
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx320m
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+    ports:
+      - '127.0.0.1:8280:8080'
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./deploy/keycloak/orders-realm.json:/opt/keycloak/data/import/orders-realm.json:ro
+    healthcheck:
+      <<: *http-health
+      test: [CMD, bash, -ec, "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3; read -r line <&3; [[ $$line == *' 200 '* ]]"]
+
+  config-service:
+    build:
+      context: .
+      args: { MODULE: config-service }
+    environment:
+      CONFIG_REPO_LOCATION: file:/config-repo/
+      JAVA_TOOL_OPTIONS: -Xms40m -Xmx128m -XX:ActiveProcessorCount=2
+    volumes:
+      - ./config-repo:/config-repo:ro
+    healthcheck:
+      <<: *http-health
+      test: [CMD, curl, -fsS, 'http://localhost:8888/customer-query/default']
+
+  discovery-service:
+    build:
+      context: .
+      args: { MODULE: discovery-service }
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms40m -Xmx128m -XX:ActiveProcessorCount=2
+    ports:
+      - '127.0.0.1:8761:8761'
+    healthcheck:
+      <<: *http-health
+      test: [CMD, curl, -fsS, 'http://localhost:8761/actuator/health']
+
+  gateway-service:
+    build:
+      context: .
+      args: { MODULE: gateway-service }
+    environment: *client-env
+    depends_on:
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    ports:
+      - '127.0.0.1:8080:8080'
+    healthcheck:
+      <<: *http-health
+      test: [CMD, curl, -fsS, 'http://localhost:8080/actuator/health']
+
+  customer-command:
+    <<: *domain
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: customer-command
+      SPRING_PROFILES_ACTIVE: customer-command
+
+  customer-query:
+    <<: *domain
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: customer-query
+      SPRING_PROFILES_ACTIVE: customer-query
+
+  inventory-command:
+    <<: *domain
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: inventory-command
+      SPRING_PROFILES_ACTIVE: inventory-command
+
+  inventory-query:
+    <<: *domain
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: inventory-query
+      SPRING_PROFILES_ACTIVE: inventory-query
+
+  order-command:
+    <<: *domain
+    depends_on:
+      <<: *domain-depends
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: order-command
+      SPRING_PROFILES_ACTIVE: order-command
+
+  order-query:
+    <<: *domain
+    environment:
+      <<: *domain-env
+      SPRING_APPLICATION_NAME: order-query
+      SPRING_PROFILES_ACTIVE: order-query
+
+  analytics-service:
+    build:
+      context: .
+      args: { MODULE: analytics-service }
+    environment:
+      <<: *client-env
+      KAFKA_BOOTSTRAP: kafka:9092
+      STREAMS_STATE_DIR: /app/state
+    depends_on:
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    volumes:
+      - streams-state:/app/state
+    healthcheck:
+      <<: *http-health
+      test: [CMD, curl, -fsS, 'http://localhost:8080/actuator/health']
+
+volumes:
+  mysql-data:
+  axon-data:
+  axon-events:
+  kafka-data:
+  keycloak-data:
+  streams-state:

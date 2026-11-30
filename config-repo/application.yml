@@ -1,0 +1,16 @@
+eureka:
+  client:
+    registry-fetch-interval-seconds: 5
+  instance:
+    lease-renewal-interval-in-seconds: 5
+spring:
+  cache:
+    caffeine:
+      spec: maximumSize=100,expireAfterWrite=5s
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
+orders:
+  analytics:
+    topic: orders.created.v1

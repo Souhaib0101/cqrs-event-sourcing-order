@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!domain-service/target/*-SNAPSHOT.jar
+!gateway-service/target/*-SNAPSHOT.jar
+!discovery-service/target/*-SNAPSHOT.jar
+!config-service/target/*-SNAPSHOT.jar
+!analytics-service/target/*-SNAPSHOT.jar

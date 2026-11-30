@@ -1,0 +1,62 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: gateway-service
+  config:
+    import: ${CONFIG_IMPORT:optional:configserver:http://localhost:8888}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER:http://localhost:8280/realms/orders}
+          jwk-set-uri: ${OIDC_JWKS:http://localhost:8280/realms/orders/protocol/openid-connect/certs}
+          audiences: orders-api
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 100s
+          routes:
+            - id: customer-query
+              uri: lb://customer-query
+              predicates:
+                - Path=/api/customers,/api/customers/**
+                - Method=GET
+            - id: customer-command
+              uri: lb://customer-command
+              predicates:
+                - Path=/api/customers,/api/customers/**
+                - Method=POST,PUT
+            - id: inventory-query
+              uri: lb://inventory-query
+              predicates:
+                - Path=/api/inventory/**
+                - Method=GET
+            - id: inventory-command
+              uri: lb://inventory-command
+              predicates:
+                - Path=/api/inventory/**
+                - Method=POST,PUT
+            - id: order-query
+              uri: lb://order-query
+              predicates:
+                - Path=/api/orders,/api/orders/**
+                - Method=GET
+            - id: order-command
+              uri: lb://order-command
+              predicates:
+                - Path=/api/orders,/api/orders/**
+                - Method=POST,PATCH
+            - id: analytics-query
+              uri: lb://analytics-service
+              predicates:
+                - Path=/api/analytics/**
+                - Method=GET
+eureka:
+  client:
+    register-with-eureka: false
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
