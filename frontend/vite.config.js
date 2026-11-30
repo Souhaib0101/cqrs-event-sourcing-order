@@ -1,6 +1,9 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
-  server: { port: 8088, strictPort: true, proxy: { '/api': 'http://localhost:8380' } },
-  esbuild: { jsx: 'automatic' },
+export default defineConfig(({ mode }) => {
+  const { ORDERS_DEV_GATEWAY = 'http://localhost:8380' } = loadEnv(mode, process.cwd(), 'ORDERS_DEV_');
+  return {
+    server: { port: 8088, strictPort: true, proxy: { '/api': ORDERS_DEV_GATEWAY } },
+    esbuild: { jsx: 'automatic' },
+  };
 });
