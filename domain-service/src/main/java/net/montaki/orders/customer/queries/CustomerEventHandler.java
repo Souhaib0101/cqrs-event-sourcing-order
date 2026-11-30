@@ -35,8 +35,8 @@ class CustomerEventHandler {
 
     private void upsert(String id, String name, String address, String email, String phone) {
         jdbc.update("""
-                INSERT INTO customers (id, name, address, email, phone) VALUES (?, ?, ?, ?, ?) AS incoming
-                ON DUPLICATE KEY UPDATE name=incoming.name, address=incoming.address, email=incoming.email, phone=incoming.phone
+                INSERT INTO customers (id, name, address, email, phone) VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE name=VALUES(name), address=VALUES(address), email=VALUES(email), phone=VALUES(phone)
                 """, id, name, address, email, phone);
     }
 }

@@ -54,17 +54,21 @@ services:
 
   axon-server:
     image: axoniq/axonserver:2024.1.4
+    hostname: axon-server
     environment:
       AXONIQ_AXONSERVER_STANDALONE: 'true'
+      AXONIQ_AXONSERVER_NAME: axon-server
+      AXONIQ_AXONSERVER_HOSTNAME: axon-server
       JAVA_TOOL_OPTIONS: -Xms48m -Xmx192m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
     ports:
       - '127.0.0.1:8024:8024'
     volumes:
-      - axon-data:/axonserver/data
-      - axon-events:/axonserver/events
+      - axon-control-db:/axonserver/data
+      - axon-event-segments:/axonserver/events
+      - axon-raft-log:/axonserver/log
     healthcheck:
       <<: *http-health
-      test: [CMD, curl, -fsS, 'http://localhost:8024/actuator/health']
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8024/v1/public/context | grep -q ''"default"''']
 
   kafka:
     image: apache/kafka:3.9.1
@@ -235,8 +239,9 @@ services:
 
 volumes:
   mysql-data:
-  axon-data:
-  axon-events:
+  axon-control-db:
+  axon-event-segments:
+  axon-raft-log:
   kafka-data:
   keycloak-data:
   streams-state:
