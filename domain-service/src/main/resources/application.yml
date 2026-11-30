@@ -30,6 +30,8 @@ spring:
     producer:
       acks: all
       properties:
+        enable.idempotence: true
+        max.block.ms: 8000
         delivery.timeout.ms: 15000
         request.timeout.ms: 5000
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
