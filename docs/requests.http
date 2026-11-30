@@ -1,0 +1,34 @@
+# IntelliJ IDEA HTTP Client. Provide ORDERS_TOKEN through the environment.
+@base = http://localhost:8380/api
+@token = {{$env.ORDERS_TOKEN}}
+
+### 401 attendu : accès anonyme refusé
+GET {{base}}/customers
+
+### Créer un client (202), puis attendre sa projection
+POST {{base}}/customers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Amal Idrissi",
+  "address": "Rabat",
+  "email": "amal@example.test",
+  "phone": "0600000001"
+}
+
+### Consulter les clients projetés
+GET {{base}}/customers
+Authorization: Bearer {{token}}
+
+### Lister les produits et leurs prix courants
+GET {{base}}/inventory/products
+Authorization: Bearer {{token}}
+
+### Consulter les commandes
+GET {{base}}/orders
+Authorization: Bearer {{token}}
+
+### Voir les dernières fenêtres Kafka Streams
+GET {{base}}/analytics/windows?limit=10
+Authorization: Bearer {{token}}

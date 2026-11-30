@@ -44,6 +44,8 @@ Une écriture renvoie `202` avec un identifiant et un en-tête `Location`. Si la
 
 Les routes `/api/**` acceptent un **access token** Keycloak du realm `orders` destiné à `orders-api`. Le jeton d’identité ne remplace pas le jeton d’accès.
 
+Le fichier [docs/requests.http](docs/requests.http) contient des requêtes directement exécutables depuis IntelliJ IDEA avec `ORDERS_TOKEN` défini dans son environnement. Si le port `GATEWAY_PORT` a été modifié, adaptez la variable `base` dans le fichier.
+
 | Méthode et chemin | Fonction |
 |---|---|
 | `POST /api/customers` | Créer un client |
@@ -78,6 +80,8 @@ mvn verify
 npm --prefix frontend ci
 npm --prefix frontend run build
 ```
+
+Pour développer l’interface avec Vite, démarrez le backend Compose sans le service `frontend`, puis exécutez `npm --prefix frontend run dev` et ouvrez `http://localhost:8088/`. Si la Gateway n’écoute pas sur le port par défaut `8380`, définissez `ORDERS_DEV_GATEWAY` (par exemple `http://localhost:9380`) avant de lancer Vite.
 
 Pour vérifier une pile démarrée, le script `scripts/smoke.mjs` crée des données de test, vérifie les réponses `401` et `409`, puis suit une commande jusqu’à sa livraison et à sa fenêtre Kafka. Il requiert Node.js 22+ et un jeton d’accès valide. Après connexion, récupérez le JWT de l’en-tête `Authorization` d’une requête `/api/` dans les outils réseau du navigateur, sans y inclure le préfixe `Bearer`. Ne partagez pas ce jeton.
 
