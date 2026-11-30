@@ -34,6 +34,8 @@ export async function smoke(origin, token) {
         if (match(value)) return value;
       } else if (![404, 503].includes(response.status)) {
         throw new Error(`${path}: HTTP ${response.status} ${await response.text()}`);
+      } else {
+        await response.arrayBuffer();
       }
       await sleep(500);
     } while (Date.now() < deadline);
@@ -55,7 +57,10 @@ export async function smoke(origin, token) {
 
   const deliveryDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const request = { customerId, deliveryDate, deliveryAddress: 'Rabat', lines: [{ productId, quantity: 3, discount: 10 }] };
+  await post('orders', { ...request, deliveryDate: '2000-01-01' }, 400);
   await post('orders', { ...request, lines: [{ productId, quantity: 5 }] }, 409);
+  const analyticsPath = 'analytics/windows?limit=100';
+  const before = new Map((await projected(analyticsPath)).map(window => [Date.parse(window.start), window]));
   const { id } = await post('orders', request);
   const { order, lines } = await projected(`orders/${id}`);
   assert.equal(order.status, 'CREATED');
@@ -70,8 +75,11 @@ export async function smoke(origin, token) {
   await projected(`orders/${id}`, result => result.order.status === 'DELIVERED');
 
   const start = Math.floor(Date.parse(order.orderedAt) / 5000) * 5000;
-  const found = windows => windows.find(window => Date.parse(window.start) === start && window.count > 0 && window.total >= 53.97);
-  const window = found(await projected('analytics/windows?limit=100', found));
+  const previous = before.get(start);
+  const previousCents = Math.round((previous?.total ?? 0) * 100);
+  const found = windows => windows.find(window => Date.parse(window.start) === start
+    && window.count > (previous?.count ?? 0) && Math.round(window.total * 100) - previousCents >= 5397);
+  const window = found(await projected(analyticsPath, found));
   assert.equal(Date.parse(window.end), start + 5000);
   console.log(`Smoke test passed: customer, inventory, order ${id}, lifecycle and Kafka Streams.`);
 }
